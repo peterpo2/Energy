@@ -96,6 +96,13 @@ export interface ImportProgressEventDto {
   canCancel: boolean;
 }
 
+export interface RendererLogEventDto {
+  level: "INFO" | "WARN" | "ERROR";
+  message: string;
+  details?: string;
+  route?: string;
+}
+
 export interface ImportFileResponseDto {
   jobId: string;
   datasetId: string;
@@ -214,6 +221,7 @@ export interface EnergyDesktopApi {
   importFile: (payload: ImportFileRequestDto) => Promise<IpcResponse<ImportFileResponseDto>>;
   cancelImport: (payload: CancelImportRequestDto) => Promise<IpcResponse<{ cancelled: boolean }>>;
   onImportProgress: (listener: (event: ImportProgressEventDto) => void) => () => void;
+  logRendererEvent: (payload: RendererLogEventDto) => Promise<IpcResponse<{ logged: boolean }>>;
   runAggregation: (
     payload: RunAggregationRequestDto,
   ) => Promise<IpcResponse<RunAggregationResponseDto>>;

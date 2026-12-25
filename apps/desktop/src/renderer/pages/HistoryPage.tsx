@@ -61,12 +61,11 @@ export function HistoryPage(): JSX.Element {
       const nextDatasetId =
         activeDatasetId === dataset.datasetId ? (remainingDatasets[0]?.datasetId ?? null) : activeDatasetId;
 
+      await refreshDatasets(nextDatasetId);
       await setUiState(nextDatasetId, {
         ...filters,
         datasetId: nextDatasetId,
       });
-
-      await refreshDatasets(nextDatasetId);
       setStatus(response.data.deletedSourceFile ? bgText.history.deleteFileSuccess : bgText.history.deleteSuccess);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : bgText.history.deleteFailed);

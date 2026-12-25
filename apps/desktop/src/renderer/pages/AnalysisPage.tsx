@@ -193,6 +193,28 @@ export function AnalysisPage(): JSX.Element {
       ? ((location.state as { importStatus?: string }).importStatus ?? null)
       : null;
 
+  useEffect(() => {
+    void window.energyApi.logRendererEvent({
+      level: "INFO",
+      message: "AnalysisPage mounted",
+      route: `${location.pathname}${location.search}${location.hash}`,
+      details: JSON.stringify({
+        activeDatasetId,
+        datasetCount: datasets.length,
+        filterDatasetId: filters.datasetId,
+        interval: filters.interval,
+      }),
+    });
+
+    return () => {
+      void window.energyApi.logRendererEvent({
+        level: "INFO",
+        message: "AnalysisPage unmounted",
+        route: `${location.pathname}${location.search}${location.hash}`,
+      });
+    };
+  }, [activeDatasetId, datasets.length, filters.datasetId, filters.interval, location.hash, location.pathname, location.search]);
+
   const runAnalysis = useCallback(async (): Promise<void> => {
     if (!activeDatasetId) {
       setError(bgText.common.noActiveDataset);
@@ -224,6 +246,18 @@ export function AnalysisPage(): JSX.Element {
     setIsRunning(true);
     setError(null);
     setStatusMessage(null);
+    void window.energyApi.logRendererEvent({
+      level: "INFO",
+      message: "runAnalysis started",
+      route: `${location.pathname}${location.search}${location.hash}`,
+      details: JSON.stringify({
+        activeDatasetId,
+        fromUtcMs: filters.fromUtcMs,
+        toUtcMs: filters.toUtcMs,
+        interval: filters.interval,
+        activeDatasetValid,
+      }),
+    });
     try {
       if (filters.fromUtcMs && filters.toUtcMs && filters.fromUtcMs > filters.toUtcMs) {
         throw new Error(bgText.analysis.rangeInvalid);
@@ -241,14 +275,40 @@ export function AnalysisPage(): JSX.Element {
 
       setResult(response.data);
       setStatusMessage(response.data.message ?? null);
+      void window.energyApi.logRendererEvent({
+        level: "INFO",
+        message: "runAnalysis completed",
+        route: `${location.pathname}${location.search}${location.hash}`,
+        details: JSON.stringify({
+          activeDatasetId,
+          hourlyCount: response.data.hourlyCount,
+          dailyCount: response.data.dailyCount,
+          monthlyCount: response.data.monthlyCount,
+        }),
+      });
     } catch (nextError) {
       setResult(null);
       setError(nextError instanceof Error ? nextError.message : String(nextError));
+      void window.energyApi.logRendererEvent({
+        level: "ERROR",
+        message: "runAnalysis failed",
+        route: `${location.pathname}${location.search}${location.hash}`,
+        details: nextError instanceof Error ? nextError.stack ?? nextError.message : String(nextError),
+      });
     } finally {
       isRunningRef.current = false;
       setIsRunning(false);
     }
-  }, [activeDatasetId, activeDatasetValid, filters.fromUtcMs, filters.interval, filters.toUtcMs]);
+  }, [
+    activeDatasetId,
+    activeDatasetValid,
+    filters.fromUtcMs,
+    filters.interval,
+    filters.toUtcMs,
+    location.hash,
+    location.pathname,
+    location.search,
+  ]);
 
   const exportResults = useCallback(
     async (format: "csv" | "xlsx"): Promise<void> => {
@@ -297,6 +357,22 @@ export function AnalysisPage(): JSX.Element {
     setStatusMessage(importRedirectStatus);
     navigate(location.pathname, { replace: true });
   }, [importRedirectStatus, location.pathname, navigate]);
+
+  useEffect(() => {
+    if (activeDatasetValid) {
+      return;
+    }
+
+    setResult(null);
+    setLowestConsumptionPeriodType("five_minute");
+    if (!activeDatasetId) {
+      setStatusMessage(bgText.common.noActiveDataset);
+      setError(null);
+      return;
+    }
+
+    setStatusMessage(null);
+  }, [activeDatasetId, activeDatasetValid]);
 
   const hourlyProfile = useMemo(() => result?.hourlyConsumptionProfile ?? [], [result]);
   const averageConsumptionW = result?.summary.overallAverageConsumptionW ?? 0;

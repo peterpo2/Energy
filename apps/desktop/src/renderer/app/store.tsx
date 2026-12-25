@@ -45,6 +45,32 @@ function areFiltersEqual(left: AnalysisFilterDto, right: AnalysisFilterDto): boo
   );
 }
 
+function datasetExists(datasets: DatasetListItemDto[], datasetId: string | null): datasetId is string {
+  return datasetId !== null && datasets.some((item) => item.datasetId === datasetId);
+}
+
+function normalizeUiState(
+  datasets: DatasetListItemDto[],
+  nextActiveDatasetId: string | null,
+  nextFilters: AnalysisFilterDto,
+  preferredDatasetId?: string | null,
+): { activeDatasetId: string | null; filters: AnalysisFilterDto } {
+  const resolvedDatasetId =
+    (preferredDatasetId && datasetExists(datasets, preferredDatasetId) ? preferredDatasetId : null) ??
+    (datasetExists(datasets, nextActiveDatasetId) ? nextActiveDatasetId : null) ??
+    (datasetExists(datasets, nextFilters.datasetId) ? nextFilters.datasetId : null) ??
+    datasets[0]?.datasetId ??
+    null;
+
+  return {
+    activeDatasetId: resolvedDatasetId,
+    filters: {
+      ...nextFilters,
+      datasetId: resolvedDatasetId,
+    },
+  };
+}
+
 export function AppStateProvider(props: { children: React.ReactNode }): JSX.Element {
   const [activeDatasetId, setActiveDatasetIdState] = useState<string | null>(null);
   const [datasets, setDatasets] = useState<DatasetListItemDto[]>([]);
@@ -79,24 +105,19 @@ export function AppStateProvider(props: { children: React.ReactNode }): JSX.Elem
       setDatasets(response.data.items);
       const currentActiveDatasetId = activeDatasetIdRef.current;
       const currentFilters = filtersRef.current;
-      const preferredExisting =
-        preferredDatasetId && response.data.items.some((item) => item.datasetId === preferredDatasetId)
-          ? preferredDatasetId
-          : null;
-      const nextDatasetId =
-        preferredExisting ??
-        (currentActiveDatasetId &&
-        response.data.items.some((item) => item.datasetId === currentActiveDatasetId)
-          ? currentActiveDatasetId
-          : response.data.items[0]?.datasetId ?? null);
-      const nextFilters = { ...currentFilters, datasetId: nextDatasetId };
-      applyUiStateLocally(nextDatasetId, nextFilters);
+      const normalized = normalizeUiState(
+        response.data.items,
+        currentActiveDatasetId,
+        currentFilters,
+        preferredDatasetId,
+      );
+      applyUiStateLocally(normalized.activeDatasetId, normalized.filters);
 
       if (
-        currentActiveDatasetId !== nextDatasetId ||
-        !areFiltersEqual(currentFilters, nextFilters)
+        currentActiveDatasetId !== normalized.activeDatasetId ||
+        !areFiltersEqual(currentFilters, normalized.filters)
       ) {
-        await persistUiState(nextDatasetId, nextFilters);
+        await persistUiState(normalized.activeDatasetId, normalized.filters);
       }
     }
   };
@@ -182,19 +203,30 @@ export function AppStateProvider(props: { children: React.ReactNode }): JSX.Elem
         window.energyApi.getAppState(),
       ]);
 
-      if (datasetsResponse.ok && datasetsResponse.data) {
-        setDatasets(datasetsResponse.data.items);
-      }
-
       if (settingsResponse.ok && settingsResponse.data) {
         setSettingsState(settingsResponse.data);
       }
 
-      if (appStateResponse.ok && appStateResponse.data) {
-      setActiveDatasetIdState(appStateResponse.data.activeDatasetId);
-      setFiltersState(appStateResponse.data.filters);
-      activeDatasetIdRef.current = appStateResponse.data.activeDatasetId;
-      filtersRef.current = appStateResponse.data.filters;
+      if (datasetsResponse.ok && datasetsResponse.data) {
+        setDatasets(datasetsResponse.data.items);
+      }
+
+      if (datasetsResponse.ok && datasetsResponse.data && appStateResponse.ok && appStateResponse.data) {
+        const normalized = normalizeUiState(
+          datasetsResponse.data.items,
+          appStateResponse.data.activeDatasetId,
+          appStateResponse.data.filters,
+        );
+        applyUiStateLocally(normalized.activeDatasetId, normalized.filters);
+
+        if (
+          appStateResponse.data.activeDatasetId !== normalized.activeDatasetId ||
+          !areFiltersEqual(appStateResponse.data.filters, normalized.filters)
+        ) {
+          await persistUiState(normalized.activeDatasetId, normalized.filters);
+        }
+      } else if (appStateResponse.ok && appStateResponse.data) {
+        applyUiStateLocally(appStateResponse.data.activeDatasetId, appStateResponse.data.filters);
       }
 
       setIsHydrated(true);

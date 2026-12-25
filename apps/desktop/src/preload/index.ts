@@ -14,6 +14,7 @@ const energyApi: EnergyDesktopApi = {
     ipcRenderer.on(IpcChannels.importProgress, handler);
     return () => ipcRenderer.removeListener(IpcChannels.importProgress, handler);
   },
+  logRendererEvent: (payload) => ipcRenderer.invoke(IpcChannels.logRendererEvent, payload),
   runAggregation: (payload) => ipcRenderer.invoke(IpcChannels.runAggregation, payload),
   runNightAnalysis: (payload) => ipcRenderer.invoke(IpcChannels.runNightAnalysis, payload),
   exportResults: (payload) => ipcRenderer.invoke(IpcChannels.exportResults, payload),

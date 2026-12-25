@@ -70,13 +70,13 @@ export function ImportPage(): JSX.Element {
         return;
       }
 
+      await refreshDatasets(response.data.datasetId);
       await setUiState(response.data.datasetId, {
         datasetId: response.data.datasetId,
         fromUtcMs: response.data.detectedFromUtcMs,
         toUtcMs: response.data.detectedToUtcMs,
         interval: "hourly",
       });
-      await refreshDatasets(response.data.datasetId);
       navigate("/analysis", {
         state: {
           importStatus: bgText.analysis.importRedirectStatus,

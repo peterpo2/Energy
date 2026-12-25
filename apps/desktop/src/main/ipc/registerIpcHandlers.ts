@@ -36,6 +36,7 @@ import {
   IpcChannels,
   IpcResponse,
   ListDatasetsResponseDto,
+  RendererLogEventDto,
   RunAggregationRequestDto,
   RunAggregationResponseDto,
   RunNightAnalysisRequestDto,
@@ -417,6 +418,34 @@ export function registerIpcHandlers(deps: RegisterIpcDependencies): void {
   const settingsRepository = new SettingsRepository(deps.sqlite.db);
   const appUiStateRepository = new AppUiStateRepository(deps.sqlite.db);
   const importJobs = new Map<string, ImportJobState>();
+
+  ipcMain.handle(
+    IpcChannels.logRendererEvent,
+    async (_event, payload: RendererLogEventDto): Promise<IpcResponse<{ logged: boolean }>> => {
+      try {
+        const level = payload?.level === "WARN" || payload?.level === "ERROR" ? payload.level : "INFO";
+        const route = typeof payload?.route === "string" ? payload.route : "";
+        const details = typeof payload?.details === "string" ? payload.details : "";
+        const message = typeof payload?.message === "string" ? payload.message : "Renderer log event";
+        const composed = route
+          ? `${message} route=${route}${details ? ` details=${details}` : ""}`
+          : `${message}${details ? ` details=${details}` : ""}`;
+
+        if (level === "ERROR") {
+          logError(composed, "renderer");
+        } else if (level === "WARN") {
+          logInfo(`WARN ${composed}`, "renderer");
+        } else {
+          logInfo(composed, "renderer");
+        }
+
+        return ok({ logged: true });
+      } catch (error) {
+        logError(`logRendererEvent error: ${String(error)}`, "ipc");
+        return fail<{ logged: boolean }>((error as Error).message, "LOG_RENDERER_EVENT_FAILED");
+      }
+    },
+  );
 
   ipcMain.handle(
     IpcChannels.importFile,
